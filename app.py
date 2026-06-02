@@ -3,11 +3,42 @@ from flask_cors import CORS
 import requests
 import json
 import os
+import logging
+from logging.handlers import RotatingFileHandler
 
 # 初始化Flask应用
 app = Flask(__name__)
 # 启用跨域支持，允许外网访问
 CORS(app)
+
+# 配置日志
+LOG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'LOG')
+os.makedirs(LOG_DIR, exist_ok=True)
+
+# 创建日志文件处理器（每天一个日志文件，最大10MB，保留30天）
+log_file = os.path.join(LOG_DIR, 'app.log')
+handler = RotatingFileHandler(
+    log_file,
+    maxBytes=10*1024*1024,  # 10MB
+    backupCount=30,
+    encoding='utf-8'
+)
+handler.setFormatter(logging.Formatter(
+    '%(asctime)s - %(levelname)s - %(message)s',
+    datefmt='%Y-%m-%d %H:%M:%S'
+))
+
+# 配置应用日志
+app.logger.setLevel(logging.INFO)
+app.logger.addHandler(handler)
+
+# 同时输出到控制台
+console_handler = logging.StreamHandler()
+console_handler.setFormatter(logging.Formatter(
+    '%(asctime)s - %(levelname)s - %(message)s',
+    datefmt='%Y-%m-%d %H:%M:%S'
+))
+app.logger.addHandler(console_handler)
 
 # 固定Basic Auth认证信息
 FIXED_BASIC_AUTH_USERNAME = "ysct01"
@@ -381,6 +412,9 @@ def call_fund_api():
         document_number = request_data.get('documentNumber')
         platform = request_data.get('platform')
 
+        # 记录请求日志
+        app.logger.info(f'[资金释放] 收到请求 - 单据号: {document_number}, 系统: {platform}')
+
         # 原有目标接口地址
         target_url = 'https://ysmart.ysservice.com.cn/ysmart/fund/thirdparty/newFundingRelease'
         # 构造请求参数（与原有逻辑一致）
@@ -397,8 +431,13 @@ def call_fund_api():
         )
 
         if response.status_code == 200:
-            return jsonify(response.json())
+            result = response.json()
+            # 记录成功日志
+            app.logger.info(f'[资金释放] 请求成功 - 单据号: {document_number}, 响应: {json.dumps(result, ensure_ascii=False)}')
+            return jsonify(result)
         else:
+            # 记录失败日志
+            app.logger.error(f'[资金释放] 请求失败 - 单据号: {document_number}, 状态码: {response.status_code}, 响应: {response.text}')
             return jsonify({
                 "status_code": response.status_code,
                 "error": "资金释放接口返回非200状态码",
@@ -406,6 +445,8 @@ def call_fund_api():
             }), 400  # 后端返回400状态码，前端捕获为错误
 
     except Exception as e:
+        # 记录异常日志
+        app.logger.error(f'[资金释放] 发生异常 - 单据号: {document_number}, 错误: {str(e)}')
         return jsonify({
             "error": "调用资金释放接口时发生异常",
             "message": str(e)
@@ -420,6 +461,9 @@ def call_budget_api():
         request_data = request.get_json()
         document_number = request_data.get('documentNumber')
         platform = request_data.get('platform')
+
+        # 记录请求日志
+        app.logger.info(f'[预算释放] 收到请求 - 单据号: {document_number}, 系统: {platform}')
 
         # 你提供的预算释放目标接口地址
         target_url = 'https://ysmart.ysservice.com.cn/ysmart/fund/thirdparty/releaseJdOnly'
@@ -437,8 +481,13 @@ def call_budget_api():
         )
 
         if response.status_code == 200:
-            return jsonify(response.json())
+            result = response.json()
+            # 记录成功日志
+            app.logger.info(f'[预算释放] 请求成功 - 单据号: {document_number}, 响应: {json.dumps(result, ensure_ascii=False)}')
+            return jsonify(result)
         else:
+            # 记录失败日志
+            app.logger.error(f'[预算释放] 请求失败 - 单据号: {document_number}, 状态码: {response.status_code}, 响应: {response.text}')
             return jsonify({
                 "status_code": response.status_code,
                 "error": "预算释放接口返回非200状态码",
@@ -446,6 +495,8 @@ def call_budget_api():
             }), 400
 
     except Exception as e:
+        # 记录异常日志
+        app.logger.error(f'[预算释放] 发生异常 - 单据号: {document_number}, 错误: {str(e)}')
         return jsonify({
             "error": "调用预算释放接口时发生异常",
             "message": str(e)
